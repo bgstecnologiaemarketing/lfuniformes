@@ -850,8 +850,40 @@ img.sem-img { visibility: hidden; }
   if (typeof window.gtag !== 'function') {
     window.gtag = function () { window.dataLayer.push(arguments); };
   }
+  // Registro do código do lead + clique do Google no n8n (sem nome, telefone ou e-mail),
+  // para cruzar depois a venda fechada no Kommo com o anúncio (conversões off-line do Google Ads)
+  var REGISTRO_LEADS = 'https://n8n.srv886858.hstgr.cloud/webhook/lf-site-leads';
+  var EVENTOS_REGISTRADOS = { clique_whatsapp: 1, envio_orcamento: 1, download_material: 1 };
+  function registrarLead(nome, dados) {
+    try {
+      if (!REGISTRO_LEADS || !dados || !dados.lead_id || !EVENTOS_REGISTRADOS[nome]) return;
+      var o = origemSalvaRegistro() || {};
+      var p = new URLSearchParams();
+      p.set('evento', nome);
+      p.set('cod_lf', dados.lead_id);
+      p.set('posicao', dados.posicao || dados.segmento || dados.material || '');
+      p.set('pagina', window.location.pathname);
+      p.set('pagina_entrada', o.pagina_entrada || '');
+      ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid'].forEach(function (c) {
+        p.set(c, dados[c] || o[c] || '');
+      });
+      p.set('clique_anuncio_em', o.capturado_em ? new Date(o.capturado_em).toISOString() : '');
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(REGISTRO_LEADS, p);
+      } else {
+        fetch(REGISTRO_LEADS, { method: 'POST', body: p, mode: 'no-cors', keepalive: true });
+      }
+    } catch (e) {}
+  }
+  function origemSalvaRegistro() {
+    try {
+      var o = JSON.parse(window.localStorage.getItem('lf_origem') || 'null');
+      return (o && o.expira_em && o.expira_em > Date.now()) ? o : null;
+    } catch (e) { return null; }
+  }
   function evento(nome, dados) {
     window.dataLayer.push(Object.assign({ event: nome }, dados || {}));
+    registrarLead(nome, dados);
   }
 
   // Código curto do lead: LF-XXXXX (5 caracteres A-Z e 0-9)
